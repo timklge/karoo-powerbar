@@ -89,6 +89,7 @@ import de.timklge.karoopowerbar.addProfileSettings
 import de.timklge.karoopowerbar.datatypes.SelectedSource
 import de.timklge.karoopowerbar.deleteProfileSettings
 import de.timklge.karoopowerbar.saveSettings
+import de.timklge.karoopowerbar.saveSettingsInBackground
 import de.timklge.karoopowerbar.streamSettings
 import de.timklge.karoopowerbar.streamStoredSettings
 import de.timklge.karoopowerbar.streamUserProfile
@@ -101,7 +102,6 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import kotlin.math.roundToInt
 
 @Composable
@@ -149,12 +149,11 @@ fun BarSelectDialog(
 @Composable
 fun MainScreen(onFinish: () -> Unit) {
     val ctx = LocalContext.current
-    val initialStored = remember(ctx) { runBlocking { ctx.streamStoredSettings().first() } }
-    val stored by remember(ctx) { ctx.streamStoredSettings() }.collectAsState(initialStored)
+    val stored = remember(ctx) { ctx.streamStoredSettings() }.collectAsState(initial = null).value ?: return
     val activeRideProfileName by rememberActiveRideProfileName()
     val coroutineScope = rememberCoroutineScope()
 
-    var showProfileList by rememberSaveable { mutableStateOf(initialStored.profiles.isNotEmpty()) }
+    var showProfileList by rememberSaveable { mutableStateOf(stored.profiles.isNotEmpty()) }
     // Key of the profile whose settings are edited, null for the default settings
     var profileKey by rememberSaveable { mutableStateOf<String?>(null) }
 
@@ -207,13 +206,7 @@ private fun SettingsScreen(
 ) {
     var karooConnected by remember { mutableStateOf(false) }
     val ctx = LocalContext.current
-    val initialSettings = remember(ctx) {
-        runBlocking {
-            ctx.streamStoredSettings(onError = {
-                Toast.makeText(ctx, R.string.settings_restore_error, Toast.LENGTH_LONG).show()
-            }).first().exact(profileKey) ?: stored.default
-        }
-    }
+    val initialSettings = remember(ctx, profileKey) { stored.exact(profileKey) ?: stored.default }
     val coroutineScope = rememberCoroutineScope()
     val karooSystem = remember { KarooSystemService(ctx) }
 
@@ -1203,8 +1196,8 @@ private fun SettingsScreen(
 
     DisposableEffect(Unit) {
         onDispose {
-            runBlocking {
-                updateSettings()
+            if (!profileDeleted) {
+                ctx.saveSettingsInBackground(profileKey, buildSettings())
             }
         }
     }
