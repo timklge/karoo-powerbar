@@ -121,7 +121,7 @@
     <string name="profile_add">Add ride profile settings</string>
     <string name="profile_apply_to_one">Limit to ride profile</string>
     <string name="profile_applies_to">These settings only apply to profile \"%s\"</string>
-    <string name="profile_delete">Delete settings for this profile</string>
+    <string name="profile_delete">Delete settings</string>
     <string name="profile_delete_title">Delete settings</string>
     <string name="profile_delete_text">The settings for the ride profile \"%s\" will be deleted</string>
     <string name="profile_dialog_title">Ride profile</string>
@@ -133,4 +133,20 @@
     <string name="action_save">Save</string>
     <string name="action_cancel">Cancel</string>
     <string name="action_delete">Delete</string>
+
+    <!-- Zone Colors -->
+    <string name="zone_colors_title">Zone Colors</string>
+    <string name="zone_color_preset">Zone color preset</string>
+    <string name="zone_color_preset_karoo">Karoo (Default)</string>
+    <string name="zone_color_preset_zwift">Zwift</string>
+    <string name="zone_color_preset_strava">Strava</string>
+    <string name="zone_color_preset_custom">Custom</string>
+    <string name="customize_zone_colors">Customize zone colors</string>
+    <string name="zone_label">Zone %d</string>
+    <string name="zone_colors_power_label">Power</string>
+    <string name="zone_colors_hr_label">Heart Rate</string>
+    <string name="zone_colors_other_label">Other</string>
+    <string name="zone_colors_strava_hint">Strava uses purple for power, red for heart rate, and orange-red for other metrics. Tap any zone to customize.</string>
+    <string name="zone_colors_tap_hint">Tap any zone to change its color.</string>
+    <string name="zone_colors_reset">Reset to Karoo</string>
 </resources>

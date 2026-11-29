@@ -28,7 +28,6 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import de.timklge.karoopowerbar.datatypes.SelectedSource
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -68,6 +67,8 @@ data class PowerbarSettings(
     val onlyShowWhileRiding: Boolean = true,
     val showLabelOnBars: Boolean = true,
     val useZoneColors: Boolean = true,
+    val zoneColorPreset: ZoneColorPreset = ZoneColorPreset.KAROO,
+    val customZoneColors: List<Int> = emptyList(),
     val barSize: CustomProgressBarSize = CustomProgressBarSize.MEDIUM,
     val barFontSize: CustomProgressBarFontSize = CustomProgressBarFontSize.fromSize(barSize),
     val barBarSize: CustomProgressBarBarSize = CustomProgressBarBarSize.fromSize(barSize),

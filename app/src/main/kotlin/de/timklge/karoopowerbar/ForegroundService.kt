@@ -57,29 +57,31 @@ class ForegroundService : Service() {
 
     private suspend fun createBars(settings: PowerbarSettings, preview: Boolean) {
         windowsMutex.withLock {
-            currentCoroutineContext().ensureActive()
+            withContext(Dispatchers.Main) {
+                currentCoroutineContext().ensureActive()
 
-            if (settings.bottomBarSource != SelectedSource.NONE || settings.bottomBarLeftSource != SelectedSource.NONE || settings.bottomBarRightSource != SelectedSource.NONE) {
-                Window(this@ForegroundService, VerticalPowerbarLocation.BOTTOM, settings.showLabelOnBars,
-                    settings.barBarSize, settings.barFontSize,
-                    settings.splitBottomBar, settings.stickToEdge, settings.bottomBarSource, settings.bottomBarLeftSource, settings.bottomBarRightSource, preview).apply {
-                    windows.add(this)
-                    open()
+                if (settings.bottomBarSource != SelectedSource.NONE || settings.bottomBarLeftSource != SelectedSource.NONE || settings.bottomBarRightSource != SelectedSource.NONE) {
+                    Window(this@ForegroundService, VerticalPowerbarLocation.BOTTOM, settings.showLabelOnBars,
+                        settings.barBarSize, settings.barFontSize,
+                        settings.splitBottomBar, settings.stickToEdge, settings.bottomBarSource, settings.bottomBarLeftSource, settings.bottomBarRightSource, preview).apply {
+                        windows.add(this)
+                        open()
+                    }
                 }
-            }
 
-            if (settings.topBarSource != SelectedSource.NONE || settings.topBarLeftSource != SelectedSource.NONE || settings.topBarRightSource != SelectedSource.NONE) {
-                Window(this@ForegroundService, VerticalPowerbarLocation.TOP, settings.showLabelOnBars,
-                    settings.barBarSize, settings.barFontSize,
-                    settings.splitTopBar, settings.stickToEdge, settings.topBarSource, settings.topBarLeftSource, settings.topBarRightSource, preview).apply {
-                    windows.add(this)
-                    open()
+                if (settings.topBarSource != SelectedSource.NONE || settings.topBarLeftSource != SelectedSource.NONE || settings.topBarRightSource != SelectedSource.NONE) {
+                    Window(this@ForegroundService, VerticalPowerbarLocation.TOP, settings.showLabelOnBars,
+                        settings.barBarSize, settings.barFontSize,
+                        settings.splitTopBar, settings.stickToEdge, settings.topBarSource, settings.topBarLeftSource, settings.topBarRightSource, preview).apply {
+                        windows.add(this)
+                        open()
+                    }
                 }
             }
         }
     }
 
-    private suspend fun closeWindows() {
+    private suspend fun closeWindows() = withContext(NonCancellable) {
         windowsMutex.withLock {
             windows.forEach { it.close() }
             windows.clear()

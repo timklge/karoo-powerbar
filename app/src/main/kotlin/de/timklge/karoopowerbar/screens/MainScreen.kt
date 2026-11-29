@@ -41,7 +41,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.DirectionsBike
 import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -85,6 +88,8 @@ import de.timklge.karoopowerbar.PowerbarSettings
 import de.timklge.karoopowerbar.R
 import de.timklge.karoopowerbar.SettingsTarget
 import de.timklge.karoopowerbar.StoredSettings
+import de.timklge.karoopowerbar.ZoneColorPreset
+import de.timklge.karoopowerbar.ZoneColors
 import de.timklge.karoopowerbar.addProfileSettings
 import de.timklge.karoopowerbar.datatypes.SelectedSource
 import de.timklge.karoopowerbar.deleteProfileSettings
@@ -238,6 +243,9 @@ private fun SettingsScreen(
 
     var onlyShowWhileRiding by remember { mutableStateOf(initialSettings.onlyShowWhileRiding) }
     var colorBasedOnZones by remember { mutableStateOf(initialSettings.useZoneColors) }
+    var zoneColorPreset by remember { mutableStateOf(initialSettings.zoneColorPreset) }
+    var customZoneColors by remember { mutableStateOf(initialSettings.customZoneColors) }
+    var showZoneColorsScreen by rememberSaveable { mutableStateOf(false) }
     var showLabelOnBars by remember { mutableStateOf(initialSettings.showLabelOnBars) }
     var barBarSize by remember { mutableStateOf(initialSettings.barBarSize) }
     var barFontSize by remember { mutableStateOf(initialSettings.barFontSize) }
@@ -283,6 +291,8 @@ private fun SettingsScreen(
     var profileRestHr by remember { mutableIntStateOf(0) }
     var profileMinPower by remember { mutableIntStateOf(0) }
     var profileMaxPower by remember { mutableIntStateOf(0) }
+    var profilePowerZoneCount by remember { mutableIntStateOf(ZoneColors.DEFAULT_ZONE_COUNT) }
+    var profileHrZoneCount by remember { mutableIntStateOf(5) }
 
     var anyFieldHasFocus by remember { mutableStateOf(false) }
 
@@ -306,6 +316,8 @@ private fun SettingsScreen(
             stickToEdge = stickToEdge,
             enableUpdateNotifications = enableUpdateNotifications,
             useZoneColors = colorBasedOnZones,
+            zoneColorPreset = zoneColorPreset,
+            customZoneColors = customZoneColors,
             minCadence = minCadence.toIntOrNull() ?: PowerbarSettings.defaultMinCadence,
             maxCadence = maxCadence.toIntOrNull() ?: PowerbarSettings.defaultMaxCadence,
             minSpeed = minSpeedSetting, maxSpeed = maxSpeedSetting,
@@ -355,8 +367,14 @@ private fun SettingsScreen(
                 profileData.preferredUnit.distance == UserProfile.PreferredUnit.UnitType.IMPERIAL
             profileMaxHr = profileData.maxHr
             profileRestHr = profileData.restingHr
-            profileMinPower = profileData.powerZones.first().min
-            profileMaxPower = profileData.powerZones.last().min + 50
+            if (profileData.powerZones.isNotEmpty()) {
+                profileMinPower = profileData.powerZones.first().min
+                profileMaxPower = profileData.powerZones.last().min + 50
+                profilePowerZoneCount = profileData.powerZones.size
+            }
+            if (profileData.heartRateZones.isNotEmpty()) {
+                profileHrZoneCount = profileData.heartRateZones.size
+            }
         }
     }
     LaunchedEffect(Unit) {
@@ -380,6 +398,8 @@ private fun SettingsScreen(
                 onlyShowWhileRiding = settings.onlyShowWhileRiding
                 showLabelOnBars = settings.showLabelOnBars
                 colorBasedOnZones = settings.useZoneColors
+                zoneColorPreset = settings.zoneColorPreset
+                customZoneColors = settings.customZoneColors
                 barBarSize = settings.barBarSize
                 barFontSize = settings.barFontSize
                 stickToEdge = settings.stickToEdge
@@ -460,707 +480,782 @@ private fun SettingsScreen(
         return c.isDigit() || (c == '-' && index == 0)
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
-        ) {
-            ScreenHeader(
-                if (profileKey == null) stringResource(R.string.powerbar_title)
-                else stringResource(R.string.profile_settings_title, profileKey)
-            )
+    val settingsScrollState = rememberScrollState()
+
+    if (showZoneColorsScreen) {
+        ZoneColorsScreen(
+            preset = zoneColorPreset,
+            customZoneColors = customZoneColors,
+            powerZoneCount = profilePowerZoneCount,
+            hrZoneCount = profileHrZoneCount,
+            onUpdateZoneColors = { newPreset, newCustomColors ->
+                zoneColorPreset = newPreset
+                customZoneColors = newCustomColors
+                coroutineScope.launch { updateSettings() }
+            },
+            onBack = { showZoneColorsScreen = false },
+        )
+    } else {
+        Box(modifier = Modifier.fillMaxSize()) {
             Column(
                 modifier = Modifier
-                    .verticalScroll(rememberScrollState())
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.background)
             ) {
-
-                if (showAlerts) {
-                    if (!karooConnected) {
-                        AlertCard(stringResource(R.string.karoo_connection_error))
-                    }
-
-                    if (!givenPermissions) {
-                        AlertCard(stringResource(R.string.permission_not_granted))
-
-                        FilledTonalButton(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(50.dp), onClick = {
-                                val myIntent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION)
-                                ctx.startActivity(myIntent, null)
-                            }) {
-                            Icon(
-                                Icons.Default.Build,
-                                contentDescription = stringResource(R.string.content_desc_give_permission)
-                            )
-                            Spacer(modifier = Modifier.width(5.dp))
-                            Text(stringResource(R.string.give_permission))
-                        }
-                    }
-                }
-
-                SettingsCard {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            stringResource(R.string.top_bar),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        Spacer(modifier = Modifier.weight(1f))
-                        Text(stringResource(R.string.split))
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Switch(checked = splitTopBar, onCheckedChange = {
-                            splitTopBar = it
-                            coroutineScope.launch { updateSettings() }
-                        })
-                    }
-
-                    if (splitTopBar) {
-                        FilledTonalButton(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(60.dp),
-                            onClick = {
-                                topBarLeftDialogVisible = true
-                            }) {
-                            Icon(
-                                Icons.Default.Build,
-                                contentDescription = stringResource(R.string.content_desc_select),
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Spacer(modifier = Modifier.width(5.dp))
-                            Text(
-                                stringResource(
-                                    R.string.top_bar_left,
-                                    stringResource(topSelectedSourceLeft.labelResId)
-                                ), modifier = Modifier.weight(1.0f)
-                            )
-                        }
-
-                        if (topBarLeftDialogVisible) {
-                            BarSelectDialog(
-                                topSelectedSourceLeft,
-                                onHide = { topBarLeftDialogVisible = false },
-                                onSelect = { selected ->
-                                    topSelectedSourceLeft = selected
-                                    coroutineScope.launch { updateSettings() }
-                                    topBarLeftDialogVisible = false
-                                })
-                        }
-
-                        FilledTonalButton(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(60.dp),
-                            onClick = {
-                                topBarRightDialogVisible = true
-                            }) {
-                            Icon(
-                                Icons.Default.Build,
-                                contentDescription = stringResource(R.string.content_desc_select),
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Spacer(modifier = Modifier.width(5.dp))
-                            Text(
-                                stringResource(
-                                    R.string.top_bar_right,
-                                    stringResource(topSelectedSourceRight.labelResId)
-                                ), modifier = Modifier.weight(1.0f)
-                            )
-                        }
-
-                        if (topBarRightDialogVisible) {
-                            BarSelectDialog(
-                                topSelectedSourceRight,
-                                onHide = { topBarRightDialogVisible = false },
-                                onSelect = { selected ->
-                                    topSelectedSourceRight = selected
-                                    coroutineScope.launch { updateSettings() }
-                                    topBarRightDialogVisible = false
-                                })
-                        }
-                    } else {
-                        FilledTonalButton(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(60.dp),
-                            onClick = {
-                                topBarDialogVisible = true
-                            }) {
-                            Icon(
-                                Icons.Default.Build,
-                                contentDescription = stringResource(R.string.content_desc_select),
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Spacer(modifier = Modifier.width(5.dp))
-                            Text(
-                                stringResource(
-                                    R.string.top_bar_single,
-                                    stringResource(topSelectedSource.labelResId)
-                                ), modifier = Modifier.weight(1.0f)
-                            )
-                        }
-                    }
-
-                    if (topBarDialogVisible) {
-                        BarSelectDialog(
-                            topSelectedSource,
-                            onHide = { topBarDialogVisible = false },
-                            onSelect = { selected ->
-                                topSelectedSource = selected
-                                coroutineScope.launch { updateSettings() }
-                                topBarDialogVisible = false
-                            })
-                    }
-
-                }
-                SettingsCard {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            stringResource(R.string.bottom_bar),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        Spacer(modifier = Modifier.weight(1f))
-                        Text(stringResource(R.string.split))
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Switch(checked = splitBottomBar, onCheckedChange = {
-                            splitBottomBar = it
-                            coroutineScope.launch { updateSettings() }
-                        })
-                    }
-
-                    if (splitBottomBar) {
-                        FilledTonalButton(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(60.dp),
-                            onClick = {
-                                bottomBarLeftDialogVisible = true
-                            }) {
-                            Icon(
-                                Icons.Default.Build,
-                                contentDescription = stringResource(R.string.content_desc_select),
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Spacer(modifier = Modifier.width(5.dp))
-                            Text(
-                                stringResource(
-                                    R.string.bottom_bar_left,
-                                    stringResource(bottomSelectedSourceLeft.labelResId)
-                                ), modifier = Modifier.weight(1.0f)
-                            )
-                        }
-
-                        if (bottomBarLeftDialogVisible) {
-                            BarSelectDialog(
-                                bottomSelectedSourceLeft,
-                                onHide = { bottomBarLeftDialogVisible = false },
-                                onSelect = { selected ->
-                                    bottomSelectedSourceLeft = selected
-                                    coroutineScope.launch { updateSettings() }
-                                    bottomBarLeftDialogVisible = false
-                                })
-                        }
-
-                        FilledTonalButton(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(60.dp),
-                            onClick = {
-                                bottomBarRightDialogVisible = true
-                            }) {
-                            Icon(
-                                Icons.Default.Build,
-                                contentDescription = stringResource(R.string.content_desc_select),
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Spacer(modifier = Modifier.width(5.dp))
-                            Text(
-                                stringResource(
-                                    R.string.bottom_bar_right,
-                                    stringResource(bottomSelectedSourceRight.labelResId)
-                                ), modifier = Modifier.weight(1.0f)
-                            )
-                        }
-
-                        if (bottomBarRightDialogVisible) {
-                            BarSelectDialog(
-                                bottomSelectedSourceRight,
-                                onHide = { bottomBarRightDialogVisible = false },
-                                onSelect = { selected ->
-                                    bottomSelectedSourceRight = selected
-                                    coroutineScope.launch { updateSettings() }
-                                    bottomBarRightDialogVisible = false
-                                })
-                        }
-                    } else {
-                        FilledTonalButton(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(60.dp),
-                            onClick = {
-                                bottomBarDialogVisible = true
-                            }) {
-                            Icon(
-                                Icons.Default.Build,
-                                contentDescription = stringResource(R.string.content_desc_select),
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Spacer(modifier = Modifier.width(5.dp))
-                            Text(
-                                stringResource(
-                                    R.string.bottom_bar_single,
-                                    stringResource(bottomSelectedSource.labelResId)
-                                ), modifier = Modifier.weight(1.0f)
-                            )
-                        }
-                    }
-
-                    if (bottomBarDialogVisible) {
-                        BarSelectDialog(
-                            bottomSelectedSource,
-                            onHide = { bottomBarDialogVisible = false },
-                            onSelect = { selected ->
-                                bottomSelectedSource = selected
-                                coroutineScope.launch { updateSettings() }
-                                bottomBarDialogVisible = false
-                            })
-                    }
-
-                }
-                SettingsCard {
-                    apply {
-                        val dropdownOptions = CustomProgressBarBarSize.entries.toList()
-                            .map { unit ->
-                                DropdownOption(
-                                    unit.id,
-                                    stringResource(unit.labelResId)
-                                )
-                            }
-                        val dropdownInitialSelection by remember(barBarSize) {
-                            mutableStateOf(dropdownOptions.find { option -> option.id == barBarSize.id }!!)
-                        }
-                        Dropdown(
-                            label = stringResource(R.string.bar_size),
-                            options = dropdownOptions,
-                            selected = dropdownInitialSelection
-                        ) { selectedOption ->
-                            barBarSize =
-                                CustomProgressBarBarSize.entries.find { unit -> unit.id == selectedOption.id }!!
-                            coroutineScope.launch { updateSettings() }
-                        }
-                    }
-
-                    apply {
-                        val dropdownOptions = CustomProgressBarFontSize.entries.toList()
-                            .map { unit ->
-                                DropdownOption(
-                                    unit.id,
-                                    stringResource(unit.labelResId)
-                                )
-                            }
-                        val dropdownInitialSelection by remember(barFontSize) {
-                            mutableStateOf(dropdownOptions.find { option -> option.id == barFontSize.id }!!)
-                        }
-                        Dropdown(
-                            label = stringResource(R.string.text_size),
-                            options = dropdownOptions,
-                            selected = dropdownInitialSelection
-                        ) { selectedOption ->
-                            barFontSize =
-                                CustomProgressBarFontSize.entries.find { unit -> unit.id == selectedOption.id }!!
-                            coroutineScope.launch { updateSettings() }
-                        }
-                    }
-
-                }
-
-                if (topSelectedSource == SelectedSource.SPEED || topSelectedSource == SelectedSource.SPEED_3S ||
-                    bottomSelectedSource == SelectedSource.SPEED || bottomSelectedSource == SelectedSource.SPEED_3S ||
-                    (splitTopBar && (topSelectedSourceLeft == SelectedSource.SPEED || topSelectedSourceLeft == SelectedSource.SPEED_3S || topSelectedSourceRight == SelectedSource.SPEED || topSelectedSourceRight == SelectedSource.SPEED_3S)) ||
-                    (splitBottomBar && (bottomSelectedSourceLeft == SelectedSource.SPEED || bottomSelectedSourceLeft == SelectedSource.SPEED_3S || bottomSelectedSourceRight == SelectedSource.SPEED || bottomSelectedSourceRight == SelectedSource.SPEED_3S))
+                ScreenHeader(
+                    if (profileKey == null) stringResource(R.string.powerbar_title)
+                    else stringResource(R.string.profile_settings_title, profileKey)
+                )
+                Column(
+                    modifier = Modifier
+                        .verticalScroll(settingsScrollState)
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    SettingsCard {
 
+                    if (showAlerts) {
+                        if (!karooConnected) {
+                            AlertCard(stringResource(R.string.karoo_connection_error))
+                        }
+
+                        if (!givenPermissions) {
+                            AlertCard(stringResource(R.string.permission_not_granted))
+
+                            FilledTonalButton(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(50.dp), onClick = {
+                                    val myIntent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION)
+                                    ctx.startActivity(myIntent, null)
+                                }) {
+                                Icon(
+                                    Icons.Default.Build,
+                                    contentDescription = stringResource(R.string.content_desc_give_permission)
+                                )
+                                Spacer(modifier = Modifier.width(5.dp))
+                                Text(stringResource(R.string.give_permission))
+                            }
+                        }
+                    }
+
+                    SettingsCard {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            OutlinedTextField(
-                                value = minSpeed, modifier = Modifier
-                                    .weight(1f)
-                                    .absolutePadding(right = 2.dp)
-                                    .onFocusEvent(::updateFocus),
-                                onValueChange = {
-                                    updateField { minSpeed = it.filterIndexed(::isCharAllowed) }
-                                },
-                                label = { Text(stringResource(R.string.min_speed)) },
-                                suffix = { Text(stringResource(if (isImperial) R.string.unit_mph else R.string.unit_kph)) },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                singleLine = true
+                            Text(
+                                stringResource(R.string.top_bar),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.primary
                             )
+                            Spacer(modifier = Modifier.weight(1f))
+                            Text(stringResource(R.string.split))
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Switch(checked = splitTopBar, onCheckedChange = {
+                                splitTopBar = it
+                                coroutineScope.launch { updateSettings() }
+                            })
+                        }
 
-                            OutlinedTextField(
-                                value = maxSpeed, modifier = Modifier
-                                    .weight(1f)
-                                    .absolutePadding(left = 2.dp)
-                                    .onFocusEvent(::updateFocus),
-                                onValueChange = {
-                                    updateField { maxSpeed = it.filterIndexed(::isCharAllowed) }
-                                },
-                                label = { Text(stringResource(R.string.max_speed)) },
-                                suffix = { Text(stringResource(if (isImperial) R.string.unit_mph else R.string.unit_kph)) },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                singleLine = true
-                            )
+                        if (splitTopBar) {
+                            FilledTonalButton(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(60.dp),
+                                onClick = {
+                                    topBarLeftDialogVisible = true
+                                }) {
+                                Icon(
+                                    Icons.Default.Build,
+                                    contentDescription = stringResource(R.string.content_desc_select),
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Spacer(modifier = Modifier.width(5.dp))
+                                Text(
+                                    stringResource(
+                                        R.string.top_bar_left,
+                                        stringResource(topSelectedSourceLeft.labelResId)
+                                    ), modifier = Modifier.weight(1.0f)
+                                )
+                            }
+
+                            if (topBarLeftDialogVisible) {
+                                BarSelectDialog(
+                                    topSelectedSourceLeft,
+                                    onHide = { topBarLeftDialogVisible = false },
+                                    onSelect = { selected ->
+                                        topSelectedSourceLeft = selected
+                                        coroutineScope.launch { updateSettings() }
+                                        topBarLeftDialogVisible = false
+                                    })
+                            }
+
+                            FilledTonalButton(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(60.dp),
+                                onClick = {
+                                    topBarRightDialogVisible = true
+                                }) {
+                                Icon(
+                                    Icons.Default.Build,
+                                    contentDescription = stringResource(R.string.content_desc_select),
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Spacer(modifier = Modifier.width(5.dp))
+                                Text(
+                                    stringResource(
+                                        R.string.top_bar_right,
+                                        stringResource(topSelectedSourceRight.labelResId)
+                                    ), modifier = Modifier.weight(1.0f)
+                                )
+                            }
+
+                            if (topBarRightDialogVisible) {
+                                BarSelectDialog(
+                                    topSelectedSourceRight,
+                                    onHide = { topBarRightDialogVisible = false },
+                                    onSelect = { selected ->
+                                        topSelectedSourceRight = selected
+                                        coroutineScope.launch { updateSettings() }
+                                        topBarRightDialogVisible = false
+                                    })
+                            }
+                        } else {
+                            FilledTonalButton(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(60.dp),
+                                onClick = {
+                                    topBarDialogVisible = true
+                                }) {
+                                Icon(
+                                    Icons.Default.Build,
+                                    contentDescription = stringResource(R.string.content_desc_select),
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Spacer(modifier = Modifier.width(5.dp))
+                                Text(
+                                    stringResource(
+                                        R.string.top_bar_single,
+                                        stringResource(topSelectedSource.labelResId)
+                                    ), modifier = Modifier.weight(1.0f)
+                                )
+                            }
+                        }
+
+                        if (topBarDialogVisible) {
+                            BarSelectDialog(
+                                topSelectedSource,
+                                onHide = { topBarDialogVisible = false },
+                                onSelect = { selected ->
+                                    topSelectedSource = selected
+                                    coroutineScope.launch { updateSettings() }
+                                    topBarDialogVisible = false
+                                })
                         }
 
                     }
-                }
-
-                if (topSelectedSource.isPower() || bottomSelectedSource.isPower() ||
-                    (splitTopBar && (topSelectedSourceLeft.isPower() || topSelectedSourceRight.isPower())) ||
-                    (splitBottomBar && (bottomSelectedSourceLeft.isPower() || bottomSelectedSourceRight.isPower()))
-                ) {
                     SettingsCard {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                stringResource(R.string.bottom_bar),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Spacer(modifier = Modifier.weight(1f))
+                            Text(stringResource(R.string.split))
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Switch(checked = splitBottomBar, onCheckedChange = {
+                                splitBottomBar = it
+                                coroutineScope.launch { updateSettings() }
+                            })
+                        }
+
+                        if (splitBottomBar) {
+                            FilledTonalButton(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(60.dp),
+                                onClick = {
+                                    bottomBarLeftDialogVisible = true
+                                }) {
+                                Icon(
+                                    Icons.Default.Build,
+                                    contentDescription = stringResource(R.string.content_desc_select),
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Spacer(modifier = Modifier.width(5.dp))
+                                Text(
+                                    stringResource(
+                                        R.string.bottom_bar_left,
+                                        stringResource(bottomSelectedSourceLeft.labelResId)
+                                    ), modifier = Modifier.weight(1.0f)
+                                )
+                            }
+
+                            if (bottomBarLeftDialogVisible) {
+                                BarSelectDialog(
+                                    bottomSelectedSourceLeft,
+                                    onHide = { bottomBarLeftDialogVisible = false },
+                                    onSelect = { selected ->
+                                        bottomSelectedSourceLeft = selected
+                                        coroutineScope.launch { updateSettings() }
+                                        bottomBarLeftDialogVisible = false
+                                    })
+                            }
+
+                            FilledTonalButton(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(60.dp),
+                                onClick = {
+                                    bottomBarRightDialogVisible = true
+                                }) {
+                                Icon(
+                                    Icons.Default.Build,
+                                    contentDescription = stringResource(R.string.content_desc_select),
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Spacer(modifier = Modifier.width(5.dp))
+                                Text(
+                                    stringResource(
+                                        R.string.bottom_bar_right,
+                                        stringResource(bottomSelectedSourceRight.labelResId)
+                                    ), modifier = Modifier.weight(1.0f)
+                                )
+                            }
+
+                            if (bottomBarRightDialogVisible) {
+                                BarSelectDialog(
+                                    bottomSelectedSourceRight,
+                                    onHide = { bottomBarRightDialogVisible = false },
+                                    onSelect = { selected ->
+                                        bottomSelectedSourceRight = selected
+                                        coroutineScope.launch { updateSettings() }
+                                        bottomBarRightDialogVisible = false
+                                    })
+                            }
+                        } else {
+                            FilledTonalButton(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(60.dp),
+                                onClick = {
+                                    bottomBarDialogVisible = true
+                                }) {
+                                Icon(
+                                    Icons.Default.Build,
+                                    contentDescription = stringResource(R.string.content_desc_select),
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Spacer(modifier = Modifier.width(5.dp))
+                                Text(
+                                    stringResource(
+                                        R.string.bottom_bar_single,
+                                        stringResource(bottomSelectedSource.labelResId)
+                                    ), modifier = Modifier.weight(1.0f)
+                                )
+                            }
+                        }
+
+                        if (bottomBarDialogVisible) {
+                            BarSelectDialog(
+                                bottomSelectedSource,
+                                onHide = { bottomBarDialogVisible = false },
+                                onSelect = { selected ->
+                                    bottomSelectedSource = selected
+                                    coroutineScope.launch { updateSettings() }
+                                    bottomBarDialogVisible = false
+                                })
+                        }
+
+                    }
+                    SettingsCard {
+                        apply {
+                            val dropdownOptions = CustomProgressBarBarSize.entries.toList()
+                                .map { unit ->
+                                    DropdownOption(
+                                        unit.id,
+                                        stringResource(unit.labelResId)
+                                    )
+                                }
+                            val dropdownInitialSelection by remember(barBarSize) {
+                                mutableStateOf(dropdownOptions.find { option -> option.id == barBarSize.id }!!)
+                            }
+                            Dropdown(
+                                label = stringResource(R.string.bar_size),
+                                options = dropdownOptions,
+                                selected = dropdownInitialSelection
+                            ) { selectedOption ->
+                                barBarSize =
+                                    CustomProgressBarBarSize.entries.find { unit -> unit.id == selectedOption.id }!!
+                                coroutineScope.launch { updateSettings() }
+                            }
+                        }
+
+                        apply {
+                            val dropdownOptions = CustomProgressBarFontSize.entries.toList()
+                                .map { unit ->
+                                    DropdownOption(
+                                        unit.id,
+                                        stringResource(unit.labelResId)
+                                    )
+                                }
+                            val dropdownInitialSelection by remember(barFontSize) {
+                                mutableStateOf(dropdownOptions.find { option -> option.id == barFontSize.id }!!)
+                            }
+                            Dropdown(
+                                label = stringResource(R.string.text_size),
+                                options = dropdownOptions,
+                                selected = dropdownInitialSelection
+                            ) { selectedOption ->
+                                barFontSize =
+                                    CustomProgressBarFontSize.entries.find { unit -> unit.id == selectedOption.id }!!
+                                coroutineScope.launch { updateSettings() }
+                            }
+                        }
+
+                    }
+
+                    if (topSelectedSource == SelectedSource.SPEED || topSelectedSource == SelectedSource.SPEED_3S ||
+                        bottomSelectedSource == SelectedSource.SPEED || bottomSelectedSource == SelectedSource.SPEED_3S ||
+                        (splitTopBar && (topSelectedSourceLeft == SelectedSource.SPEED || topSelectedSourceLeft == SelectedSource.SPEED_3S || topSelectedSourceRight == SelectedSource.SPEED || topSelectedSourceRight == SelectedSource.SPEED_3S)) ||
+                        (splitBottomBar && (bottomSelectedSourceLeft == SelectedSource.SPEED || bottomSelectedSourceLeft == SelectedSource.SPEED_3S || bottomSelectedSourceRight == SelectedSource.SPEED || bottomSelectedSourceRight == SelectedSource.SPEED_3S))
+                    ) {
+                        SettingsCard {
+
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                OutlinedTextField(
+                                    value = minSpeed, modifier = Modifier
+                                        .weight(1f)
+                                        .absolutePadding(right = 2.dp)
+                                        .onFocusEvent(::updateFocus),
+                                    onValueChange = {
+                                        updateField { minSpeed = it.filterIndexed(::isCharAllowed) }
+                                    },
+                                    label = { Text(stringResource(R.string.min_speed)) },
+                                    suffix = { Text(stringResource(if (isImperial) R.string.unit_mph else R.string.unit_kph)) },
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                    singleLine = true
+                                )
+
+                                OutlinedTextField(
+                                    value = maxSpeed, modifier = Modifier
+                                        .weight(1f)
+                                        .absolutePadding(left = 2.dp)
+                                        .onFocusEvent(::updateFocus),
+                                    onValueChange = {
+                                        updateField { maxSpeed = it.filterIndexed(::isCharAllowed) }
+                                    },
+                                    label = { Text(stringResource(R.string.max_speed)) },
+                                    suffix = { Text(stringResource(if (isImperial) R.string.unit_mph else R.string.unit_kph)) },
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                    singleLine = true
+                                )
+                            }
+
+                        }
+                    }
+
+                    if (topSelectedSource.isPower() || bottomSelectedSource.isPower() ||
+                        (splitTopBar && (topSelectedSourceLeft.isPower() || topSelectedSourceRight.isPower())) ||
+                        (splitBottomBar && (bottomSelectedSourceLeft.isPower() || bottomSelectedSourceRight.isPower()))
+                    ) {
+                        SettingsCard {
+                            SwitchRow(
+                                stringResource(R.string.use_custom_power_range),
+                                useCustomPowerRange
+                            ) {
+                                useCustomPowerRange = it
+                                coroutineScope.launch { updateSettings() }
+                            }
+
+                            if (useCustomPowerRange) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    OutlinedTextField(
+                                        value = customMinPower, modifier = Modifier
+                                            .weight(1f)
+                                            .absolutePadding(right = 2.dp)
+                                            .onFocusEvent(::updateFocus),
+                                        onValueChange = {
+                                            updateField {
+                                                customMinPower = it.filterIndexed(::isCharAllowed)
+                                            }
+                                        },
+                                        label = {
+                                            Text(
+                                                stringResource(R.string.min_power),
+                                                fontSize = 12.sp
+                                            )
+                                        },
+                                        suffix = { Text(stringResource(R.string.unit_watts)) },
+                                        placeholder = { Text("$profileMinPower") },
+                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                        singleLine = true
+                                    )
+
+                                    OutlinedTextField(
+                                        value = customMaxPower, modifier = Modifier
+                                            .weight(1f)
+                                            .absolutePadding(left = 2.dp)
+                                            .onFocusEvent(::updateFocus),
+                                        onValueChange = {
+                                            updateField {
+                                                customMaxPower = it.filterIndexed(::isCharAllowed)
+                                            }
+                                        },
+                                        label = {
+                                            Text(
+                                                stringResource(R.string.max_power),
+                                                fontSize = 12.sp
+                                            )
+                                        },
+                                        suffix = { Text(stringResource(R.string.unit_watts)) },
+                                        placeholder = { Text("$profileMaxPower") },
+                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                        singleLine = true
+                                    )
+                                }
+                            }
+
+                        }
+                    }
+
+                    if (topSelectedSource == SelectedSource.HEART_RATE || bottomSelectedSource == SelectedSource.HEART_RATE ||
+                        (splitTopBar && (topSelectedSourceLeft == SelectedSource.HEART_RATE || topSelectedSourceRight == SelectedSource.HEART_RATE)) ||
+                        (splitBottomBar && (bottomSelectedSourceLeft == SelectedSource.HEART_RATE || bottomSelectedSourceRight == SelectedSource.HEART_RATE))
+                    ) {
+                        SettingsCard {
+                            SwitchRow(stringResource(R.string.use_custom_hr_range), useCustomHrRange) {
+                                useCustomHrRange = it
+                                coroutineScope.launch { updateSettings() }
+                            }
+
+                            if (useCustomHrRange) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    OutlinedTextField(
+                                        value = customMinHr, modifier = Modifier
+                                            .weight(1f)
+                                            .absolutePadding(right = 2.dp)
+                                            .onFocusEvent(::updateFocus),
+                                        onValueChange = {
+                                            updateField {
+                                                customMinHr = it.filterIndexed(::isCharAllowed)
+                                            }
+                                        },
+                                        label = { Text(stringResource(R.string.min_hr)) },
+                                        suffix = { Text(stringResource(R.string.unit_bpm)) },
+                                        placeholder = { if (profileRestHr > 0) Text("$profileRestHr") else Unit },
+                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                        singleLine = true
+                                    )
+
+                                    OutlinedTextField(
+                                        value = customMaxHr, modifier = Modifier
+                                            .weight(1f)
+                                            .absolutePadding(left = 2.dp)
+                                            .onFocusEvent(::updateFocus),
+                                        onValueChange = {
+                                            updateField {
+                                                customMaxHr = it.filterIndexed(::isCharAllowed)
+                                            }
+                                        },
+                                        label = { Text(stringResource(R.string.max_hr)) },
+                                        suffix = { Text(stringResource(R.string.unit_bpm)) },
+                                        placeholder = { if (profileMaxHr > 0) Text("$profileMaxHr") else Unit },
+                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                        singleLine = true
+                                    )
+                                }
+                            }
+
+                        }
+                    }
+
+                    if (bottomSelectedSource == SelectedSource.CADENCE || topSelectedSource == SelectedSource.CADENCE ||
+                        bottomSelectedSource == SelectedSource.CADENCE_3S || topSelectedSource == SelectedSource.CADENCE_3S ||
+                        (splitTopBar && (topSelectedSourceLeft == SelectedSource.CADENCE || topSelectedSourceLeft == SelectedSource.CADENCE_3S || topSelectedSourceRight == SelectedSource.CADENCE || topSelectedSourceRight == SelectedSource.CADENCE_3S)) ||
+                        (splitBottomBar && (bottomSelectedSourceLeft == SelectedSource.CADENCE || bottomSelectedSourceLeft == SelectedSource.CADENCE_3S || bottomSelectedSourceRight == SelectedSource.CADENCE || bottomSelectedSourceRight == SelectedSource.CADENCE_3S))
+                    ) {
+                        SettingsCard {
+
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                OutlinedTextField(
+                                    value = minCadence, modifier = Modifier
+                                        .weight(1f)
+                                        .absolutePadding(right = 2.dp)
+                                        .onFocusEvent(::updateFocus),
+                                    onValueChange = {
+                                        updateField { minCadence = it.filterIndexed(::isCharAllowed) }
+                                    },
+                                    label = { Text(stringResource(R.string.min_cadence)) },
+                                    suffix = { Text(stringResource(R.string.unit_rpm)) },
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                    singleLine = true
+                                )
+
+                                OutlinedTextField(
+                                    value = maxCadence, modifier = Modifier
+                                        .weight(1f)
+                                        .absolutePadding(left = 2.dp)
+                                        .onFocusEvent(::updateFocus),
+                                    onValueChange = {
+                                        updateField { maxCadence = it.filterIndexed(::isCharAllowed) }
+                                    },
+                                    label = { Text(stringResource(R.string.max_cadence)) },
+                                    suffix = { Text(stringResource(R.string.unit_rpm)) },
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                    singleLine = true
+                                )
+                            }
+
+                        }
+                    }
+
+                    if (topSelectedSource == SelectedSource.GRADE || bottomSelectedSource == SelectedSource.GRADE ||
+                        (splitTopBar && (topSelectedSourceLeft == SelectedSource.GRADE || topSelectedSourceRight == SelectedSource.GRADE)) ||
+                        (splitBottomBar && (bottomSelectedSourceLeft == SelectedSource.GRADE || bottomSelectedSourceRight == SelectedSource.GRADE))
+                    ) {
+                        SettingsCard {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                OutlinedTextField(
+                                    value = minGrade, modifier = Modifier
+                                        .weight(1f)
+                                        .absolutePadding(right = 2.dp)
+                                        .onFocusEvent(::updateFocus),
+                                    onValueChange = {
+                                        updateField { minGrade = it.filterIndexed(::isCharAllowed) }
+                                    },
+                                    label = { Text(stringResource(R.string.min_grade)) },
+                                    suffix = { Text(stringResource(R.string.unit_percent)) },
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                    singleLine = true
+                                )
+
+                                OutlinedTextField(
+                                    value = maxGrade, modifier = Modifier
+                                        .weight(1f)
+                                        .absolutePadding(left = 2.dp)
+                                        .onFocusEvent(::updateFocus),
+                                    onValueChange = {
+                                        updateField { maxGrade = it.filterIndexed(::isCharAllowed) }
+                                    },
+                                    label = { Text(stringResource(R.string.max_grade)) },
+                                    suffix = { Text(stringResource(R.string.unit_percent)) },
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                    singleLine = true
+                                )
+                            }
+
+                        }
+                    }
+
+                    if (topSelectedSource == SelectedSource.PEDAL_SMOOTHNESS || bottomSelectedSource == SelectedSource.PEDAL_SMOOTHNESS ||
+                        (splitTopBar && (topSelectedSourceLeft == SelectedSource.PEDAL_SMOOTHNESS || topSelectedSourceRight == SelectedSource.PEDAL_SMOOTHNESS)) ||
+                        (splitBottomBar && (bottomSelectedSourceLeft == SelectedSource.PEDAL_SMOOTHNESS || bottomSelectedSourceRight == SelectedSource.PEDAL_SMOOTHNESS))
+                    ) {
+                        SettingsCard {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                OutlinedTextField(
+                                    value = minPedalSmoothness, modifier = Modifier
+                                        .weight(1f)
+                                        .absolutePadding(right = 2.dp)
+                                        .onFocusEvent(::updateFocus),
+                                    onValueChange = { input ->
+                                        val digitsOnly = input.filter { it.isDigit() }
+                                        val clamped =
+                                            digitsOnly.toIntOrNull()?.coerceIn(0, 100)?.toString()
+                                                ?: digitsOnly
+                                        updateField { minPedalSmoothness = clamped }
+                                    },
+                                    label = {
+                                        Text(
+                                            stringResource(R.string.min_pedal_smoothness),
+                                            fontSize = 12.sp
+                                        )
+                                    },
+                                    suffix = { Text(stringResource(R.string.unit_percent)) },
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                    singleLine = true
+                                )
+
+                                OutlinedTextField(
+                                    value = maxPedalSmoothness, modifier = Modifier
+                                        .weight(1f)
+                                        .absolutePadding(left = 2.dp)
+                                        .onFocusEvent(::updateFocus),
+                                    onValueChange = { input ->
+                                        val digitsOnly = input.filter { it.isDigit() }
+                                        val clamped =
+                                            digitsOnly.toIntOrNull()?.coerceIn(0, 100)?.toString()
+                                                ?: digitsOnly
+                                        updateField { maxPedalSmoothness = clamped }
+                                    },
+                                    label = {
+                                        Text(
+                                            stringResource(R.string.max_pedal_smoothness),
+                                            fontSize = 12.sp
+                                        )
+                                    },
+                                    suffix = { Text(stringResource(R.string.unit_percent)) },
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                    singleLine = true
+                                )
+                            }
+
+                        }
+                    }
+
+                    SettingsCard {
+                        SwitchRow(stringResource(R.string.color_based_on_zones), colorBasedOnZones) {
+                            colorBasedOnZones = it
+                            coroutineScope.launch { updateSettings() }
+                        }
+
+                        if (colorBasedOnZones) {
+                            val presetOptions = ZoneColorPreset.entries.map { preset ->
+                                DropdownOption(preset.id, stringResource(preset.labelResId))
+                            }
+                            val selectedPresetOption = presetOptions.first { it.id == zoneColorPreset.id }
+                            Dropdown(
+                                label = stringResource(R.string.zone_color_preset),
+                                options = presetOptions,
+                                selected = selectedPresetOption,
+                            ) { selectedOption ->
+                                val newPreset = ZoneColorPreset.entries.first { it.id == selectedOption.id }
+                                customZoneColors = ZoneColors.seedCustomColorsIfEmpty(
+                                    currentPreset = zoneColorPreset,
+                                    newPreset = newPreset,
+                                    customZoneColors = customZoneColors,
+                                    powerZoneCount = profilePowerZoneCount,
+                                    hrZoneCount = profileHrZoneCount,
+                                )
+                                zoneColorPreset = newPreset
+                                coroutineScope.launch { updateSettings() }
+                            }
+
+                            ZoneColorPreviewStrip(
+                                preset = zoneColorPreset,
+                                customZoneColors = customZoneColors,
+                                powerZoneCount = profilePowerZoneCount,
+                                hrZoneCount = profileHrZoneCount,
+                                modifier = Modifier.clickable { showZoneColorsScreen = true },
+                            )
+
+                            FilledTonalButton(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(54.dp),
+                                onClick = { showZoneColorsScreen = true }
+                            ) {
+                                Icon(
+                                    Icons.Default.Palette,
+                                    contentDescription = stringResource(R.string.customize_zone_colors),
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(stringResource(R.string.customize_zone_colors))
+                            }
+                        }
+
+                        SwitchRow(stringResource(R.string.show_value_on_bars), showLabelOnBars) {
+                            showLabelOnBars = it
+                            coroutineScope.launch { updateSettings() }
+                        }
+
+                        SwitchRow(stringResource(R.string.stick_to_edge), stickToEdge) {
+                            stickToEdge = it
+                            coroutineScope.launch { updateSettings() }
+                        }
+
                         SwitchRow(
-                            stringResource(R.string.use_custom_power_range),
-                            useCustomPowerRange
+                            stringResource(R.string.only_show_while_riding),
+                            onlyShowWhileRiding
                         ) {
-                            useCustomPowerRange = it
+                            onlyShowWhileRiding = it
                             coroutineScope.launch { updateSettings() }
                         }
 
-                        if (useCustomPowerRange) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                OutlinedTextField(
-                                    value = customMinPower, modifier = Modifier
-                                        .weight(1f)
-                                        .absolutePadding(right = 2.dp)
-                                        .onFocusEvent(::updateFocus),
-                                    onValueChange = {
-                                        updateField {
-                                            customMinPower = it.filterIndexed(::isCharAllowed)
-                                        }
-                                    },
-                                    label = {
-                                        Text(
-                                            stringResource(R.string.min_power),
-                                            fontSize = 12.sp
-                                        )
-                                    },
-                                    suffix = { Text(stringResource(R.string.unit_watts)) },
-                                    placeholder = { Text("$profileMinPower") },
-                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                    singleLine = true
-                                )
-
-                                OutlinedTextField(
-                                    value = customMaxPower, modifier = Modifier
-                                        .weight(1f)
-                                        .absolutePadding(left = 2.dp)
-                                        .onFocusEvent(::updateFocus),
-                                    onValueChange = {
-                                        updateField {
-                                            customMaxPower = it.filterIndexed(::isCharAllowed)
-                                        }
-                                    },
-                                    label = {
-                                        Text(
-                                            stringResource(R.string.max_power),
-                                            fontSize = 12.sp
-                                        )
-                                    },
-                                    suffix = { Text(stringResource(R.string.unit_watts)) },
-                                    placeholder = { Text("$profileMaxPower") },
-                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                    singleLine = true
-                                )
-                            }
-                        }
-
-                    }
-                }
-
-                if (topSelectedSource == SelectedSource.HEART_RATE || bottomSelectedSource == SelectedSource.HEART_RATE ||
-                    (splitTopBar && (topSelectedSourceLeft == SelectedSource.HEART_RATE || topSelectedSourceRight == SelectedSource.HEART_RATE)) ||
-                    (splitBottomBar && (bottomSelectedSourceLeft == SelectedSource.HEART_RATE || bottomSelectedSourceRight == SelectedSource.HEART_RATE))
-                ) {
-                    SettingsCard {
-                        SwitchRow(stringResource(R.string.use_custom_hr_range), useCustomHrRange) {
-                            useCustomHrRange = it
+                        SwitchRow(stringResource(R.string.enable_update_notifications), enableUpdateNotifications) {
+                            enableUpdateNotifications = it
                             coroutineScope.launch { updateSettings() }
                         }
-
-                        if (useCustomHrRange) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                OutlinedTextField(
-                                    value = customMinHr, modifier = Modifier
-                                        .weight(1f)
-                                        .absolutePadding(right = 2.dp)
-                                        .onFocusEvent(::updateFocus),
-                                    onValueChange = {
-                                        updateField {
-                                            customMinHr = it.filterIndexed(::isCharAllowed)
-                                        }
-                                    },
-                                    label = { Text(stringResource(R.string.min_hr)) },
-                                    suffix = { Text(stringResource(R.string.unit_bpm)) },
-                                    placeholder = { if (profileRestHr > 0) Text("$profileRestHr") else Unit },
-                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                    singleLine = true
-                                )
-
-                                OutlinedTextField(
-                                    value = customMaxHr, modifier = Modifier
-                                        .weight(1f)
-                                        .absolutePadding(left = 2.dp)
-                                        .onFocusEvent(::updateFocus),
-                                    onValueChange = {
-                                        updateField {
-                                            customMaxHr = it.filterIndexed(::isCharAllowed)
-                                        }
-                                    },
-                                    label = { Text(stringResource(R.string.max_hr)) },
-                                    suffix = { Text(stringResource(R.string.unit_bpm)) },
-                                    placeholder = { if (profileMaxHr > 0) Text("$profileMaxHr") else Unit },
-                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                    singleLine = true
-                                )
-                            }
-                        }
-
                     }
-                }
 
-                if (bottomSelectedSource == SelectedSource.CADENCE || topSelectedSource == SelectedSource.CADENCE ||
-                    bottomSelectedSource == SelectedSource.CADENCE_3S || topSelectedSource == SelectedSource.CADENCE_3S ||
-                    (splitTopBar && (topSelectedSourceLeft == SelectedSource.CADENCE || topSelectedSourceLeft == SelectedSource.CADENCE_3S || topSelectedSourceRight == SelectedSource.CADENCE || topSelectedSourceRight == SelectedSource.CADENCE_3S)) ||
-                    (splitBottomBar && (bottomSelectedSourceLeft == SelectedSource.CADENCE || bottomSelectedSourceLeft == SelectedSource.CADENCE_3S || bottomSelectedSourceRight == SelectedSource.CADENCE || bottomSelectedSourceRight == SelectedSource.CADENCE_3S))
-                ) {
                     SettingsCard {
-
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            OutlinedTextField(
-                                value = minCadence, modifier = Modifier
-                                    .weight(1f)
-                                    .absolutePadding(right = 2.dp)
-                                    .onFocusEvent(::updateFocus),
-                                onValueChange = {
-                                    updateField { minCadence = it.filterIndexed(::isCharAllowed) }
-                                },
-                                label = { Text(stringResource(R.string.min_cadence)) },
-                                suffix = { Text(stringResource(R.string.unit_rpm)) },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                singleLine = true
-                            )
-
-                            OutlinedTextField(
-                                value = maxCadence, modifier = Modifier
-                                    .weight(1f)
-                                    .absolutePadding(left = 2.dp)
-                                    .onFocusEvent(::updateFocus),
-                                onValueChange = {
-                                    updateField { maxCadence = it.filterIndexed(::isCharAllowed) }
-                                },
-                                label = { Text(stringResource(R.string.max_cadence)) },
-                                suffix = { Text(stringResource(R.string.unit_rpm)) },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                singleLine = true
-                            )
-                        }
-
-                    }
-                }
-
-                if (topSelectedSource == SelectedSource.GRADE || bottomSelectedSource == SelectedSource.GRADE ||
-                    (splitTopBar && (topSelectedSourceLeft == SelectedSource.GRADE || topSelectedSourceRight == SelectedSource.GRADE)) ||
-                    (splitBottomBar && (bottomSelectedSourceLeft == SelectedSource.GRADE || bottomSelectedSourceRight == SelectedSource.GRADE))
-                ) {
-                    SettingsCard {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            OutlinedTextField(
-                                value = minGrade, modifier = Modifier
-                                    .weight(1f)
-                                    .absolutePadding(right = 2.dp)
-                                    .onFocusEvent(::updateFocus),
-                                onValueChange = {
-                                    updateField { minGrade = it.filterIndexed(::isCharAllowed) }
-                                },
-                                label = { Text(stringResource(R.string.min_grade)) },
-                                suffix = { Text(stringResource(R.string.unit_percent)) },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                singleLine = true
-                            )
-
-                            OutlinedTextField(
-                                value = maxGrade, modifier = Modifier
-                                    .weight(1f)
-                                    .absolutePadding(left = 2.dp)
-                                    .onFocusEvent(::updateFocus),
-                                onValueChange = {
-                                    updateField { maxGrade = it.filterIndexed(::isCharAllowed) }
-                                },
-                                label = { Text(stringResource(R.string.max_grade)) },
-                                suffix = { Text(stringResource(R.string.unit_percent)) },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                singleLine = true
-                            )
-                        }
-
-                    }
-                }
-
-                if (topSelectedSource == SelectedSource.PEDAL_SMOOTHNESS || bottomSelectedSource == SelectedSource.PEDAL_SMOOTHNESS ||
-                    (splitTopBar && (topSelectedSourceLeft == SelectedSource.PEDAL_SMOOTHNESS || topSelectedSourceRight == SelectedSource.PEDAL_SMOOTHNESS)) ||
-                    (splitBottomBar && (bottomSelectedSourceLeft == SelectedSource.PEDAL_SMOOTHNESS || bottomSelectedSourceRight == SelectedSource.PEDAL_SMOOTHNESS))
-                ) {
-                    SettingsCard {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            OutlinedTextField(
-                                value = minPedalSmoothness, modifier = Modifier
-                                    .weight(1f)
-                                    .absolutePadding(right = 2.dp)
-                                    .onFocusEvent(::updateFocus),
-                                onValueChange = { input ->
-                                    val digitsOnly = input.filter { it.isDigit() }
-                                    val clamped =
-                                        digitsOnly.toIntOrNull()?.coerceIn(0, 100)?.toString()
-                                            ?: digitsOnly
-                                    updateField { minPedalSmoothness = clamped }
-                                },
-                                label = {
-                                    Text(
-                                        stringResource(R.string.min_pedal_smoothness),
-                                        fontSize = 12.sp
-                                    )
-                                },
-                                suffix = { Text(stringResource(R.string.unit_percent)) },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                singleLine = true
-                            )
-
-                            OutlinedTextField(
-                                value = maxPedalSmoothness, modifier = Modifier
-                                    .weight(1f)
-                                    .absolutePadding(left = 2.dp)
-                                    .onFocusEvent(::updateFocus),
-                                onValueChange = { input ->
-                                    val digitsOnly = input.filter { it.isDigit() }
-                                    val clamped =
-                                        digitsOnly.toIntOrNull()?.coerceIn(0, 100)?.toString()
-                                            ?: digitsOnly
-                                    updateField { maxPedalSmoothness = clamped }
-                                },
-                                label = {
-                                    Text(
-                                        stringResource(R.string.max_pedal_smoothness),
-                                        fontSize = 12.sp
-                                    )
-                                },
-                                suffix = { Text(stringResource(R.string.unit_percent)) },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                singleLine = true
-                            )
-                        }
-
-                    }
-                }
-
-                SettingsCard {
-                    SwitchRow(stringResource(R.string.color_based_on_zones), colorBasedOnZones) {
-                        colorBasedOnZones = it
-                        coroutineScope.launch { updateSettings() }
-                    }
-
-                    SwitchRow(stringResource(R.string.show_value_on_bars), showLabelOnBars) {
-                        showLabelOnBars = it
-                        coroutineScope.launch { updateSettings() }
-                    }
-
-                    SwitchRow(stringResource(R.string.stick_to_edge), stickToEdge) {
-                        stickToEdge = it
-                        coroutineScope.launch { updateSettings() }
-                    }
-
-                    SwitchRow(
-                        stringResource(R.string.only_show_while_riding),
-                        onlyShowWhileRiding
-                    ) {
-                        onlyShowWhileRiding = it
-                        coroutineScope.launch { updateSettings() }
-                    }
-
-                    SwitchRow(stringResource(R.string.enable_update_notifications), enableUpdateNotifications) {
-                        enableUpdateNotifications = it
-                        coroutineScope.launch { updateSettings() }
-                    }
-                }
-
-                SettingsCard {
-                    Text(
-                        stringResource(R.string.profile_section_title),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-
-                    if (profileKey == null) {
-                        FilledTonalButton(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(60.dp),
-                            onClick = { profileDialogVisible = true }
-                        ) {
-                            Text(stringResource(R.string.profile_apply_to_one))
-                        }
-                    } else {
                         Text(
-                            stringResource(R.string.profile_applies_to, profileKey),
-                            style = MaterialTheme.typography.bodyMedium
+                            stringResource(R.string.profile_section_title),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.primary
                         )
 
-                        FilledTonalButton(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(60.dp),
-                            colors = ButtonDefaults.filledTonalButtonColors(
-                                containerColor = MaterialTheme.colorScheme.errorContainer,
-                                contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                            ),
-                            onClick = { deleteDialogVisible = true }
-                        ) {
-                            Text(stringResource(R.string.profile_delete))
+                        if (profileKey == null) {
+                            FilledTonalButton(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(60.dp),
+                                onClick = { profileDialogVisible = true }
+                            ) {
+                                Icon(
+                                    Icons.AutoMirrored.Filled.DirectionsBike,
+                                    contentDescription = stringResource(R.string.profile_apply_to_one),
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(stringResource(R.string.profile_apply_to_one))
+                            }
+                        } else {
+                            Text(
+                                stringResource(R.string.profile_applies_to, profileKey),
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+
+                            FilledTonalButton(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(60.dp),
+                                colors = ButtonDefaults.filledTonalButtonColors(
+                                    containerColor = MaterialTheme.colorScheme.errorContainer,
+                                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                                ),
+                                onClick = { deleteDialogVisible = true }
+                            ) {
+                                Icon(
+                                    Icons.Default.Delete,
+                                    contentDescription = stringResource(R.string.profile_delete),
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(stringResource(R.string.profile_delete))
+                            }
                         }
                     }
+                    Spacer(modifier = Modifier.padding(30.dp))
                 }
-                Spacer(modifier = Modifier.padding(30.dp))
             }
-        }
 
-        BackButton(modifier = Modifier.align(Alignment.BottomStart), onClick = onBack)
+            BackButton(modifier = Modifier.align(Alignment.BottomStart), onClick = onBack)
+        }
     }
 
     if (profileDialogVisible) {
@@ -1208,10 +1303,12 @@ private fun SettingsScreen(
         }
     }
 
-    BackHandler {
-        coroutineScope.launch {
-            updateSettings()
-            onBack()
+    if (!showZoneColorsScreen) {
+        BackHandler {
+            coroutineScope.launch {
+                updateSettings()
+                onBack()
+            }
         }
     }
 
