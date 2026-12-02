@@ -22,9 +22,10 @@ import de.timklge.karoopowerbar.CustomProgressBar
 import de.timklge.karoopowerbar.KarooPowerbarExtension
 import de.timklge.karoopowerbar.PowerbarSettings
 import de.timklge.karoopowerbar.R
+import de.timklge.karoopowerbar.ZoneColorCategory
 import de.timklge.karoopowerbar.datatypes.BarHandler
 import de.timklge.karoopowerbar.datatypes.Gears
-import de.timklge.karoopowerbar.getZone
+import de.timklge.karoopowerbar.getProgressZoneColor
 import de.timklge.karoopowerbar.remap
 import de.timklge.karoopowerbar.streamDataFlow
 import de.timklge.karoopowerbar.streamSettings
@@ -45,7 +46,7 @@ class GearHandler(private val gears: Gears) : BarHandler {
             val currentGear = interpolate(1.0, maxGear + 1.0, fraction).toInt()
             val progress = remap(currentGear.toDouble(), 1.0, maxGear.toDouble(), 0.0, 1.0)
             powerbar.progressColor = if (settings.useZoneColors) {
-                progress?.let { context.getColor(getZone(it).colorResource) }
+                progress?.let { settings.getProgressZoneColor(it, ZoneColorCategory.OTHER) }
                     ?: context.getColor(R.color.zone0)
             } else {
                 context.getColor(R.color.zone0)
@@ -56,7 +57,7 @@ class GearHandler(private val gears: Gears) : BarHandler {
     }
 
     override suspend fun handle(context: Context, karooSystem: KarooSystemService, powerbars: List<CustomProgressBar>) {
-        data class GearState(val currentGear: Int?, val maxGear: Int?, val colorize: Boolean)
+        data class GearState(val currentGear: Int?, val maxGear: Int?, val settings: PowerbarSettings)
         data class SettingsAndState(val settings: PowerbarSettings, val streamState: StreamState?)
 
         combine(
@@ -70,7 +71,7 @@ class GearHandler(private val gears: Gears) : BarHandler {
                 GearState(
                     values[gears.numberFieldId]?.toInt(),
                     values[gears.maxFieldId]?.toInt(),
-                    settings.useZoneColors
+                    settings
                 )
             }
         }.distinctUntilChanged().collect { gearState ->
@@ -79,9 +80,9 @@ class GearHandler(private val gears: Gears) : BarHandler {
                     val currentGear = gearState.currentGear
                     val maxGear = gearState.maxGear ?: currentGear
                     val progress = remap(currentGear.toDouble(), 1.0, maxGear.toDouble(), 0.0, 1.0)
-                    powerbar.progressColor = if (gearState.colorize) {
-                        progress?.let { context.getColor(getZone(it).colorResource) } ?: context.getColor(
-                            R.color.zone0)
+                    powerbar.progressColor = if (gearState.settings.useZoneColors) {
+                        progress?.let { gearState.settings.getProgressZoneColor(it, ZoneColorCategory.OTHER) }
+                            ?: context.getColor(R.color.zone0)
                     } else {
                         context.getColor(R.color.zone0)
                     }

@@ -121,7 +121,7 @@
     <string name="profile_add">Fahrprofil-Einstellungen hinzufügen</string>
     <string name="profile_apply_to_one">Nur auf ein Profil anwenden</string>
     <string name="profile_applies_to">Diese Einstellungen gelten nur für das Profil \"%s\"</string>
-    <string name="profile_delete">Einstellungen für dieses Profil löschen</string>
+    <string name="profile_delete">Einstellungen löschen</string>
     <string name="profile_delete_title">Einstellungen löschen</string>
     <string name="profile_delete_text">Die Einstellungen für Profil \"%s\" werden gelöscht</string>
     <string name="profile_dialog_title">Fahrprofil</string>
@@ -133,4 +133,20 @@
     <string name="action_save">Speichern</string>
     <string name="action_cancel">Abbrechen</string>
     <string name="action_delete">Löschen</string>
+
+    <!-- Zone Colors -->
+    <string name="zone_colors_title">Zonenfarben</string>
+    <string name="zone_color_preset">Zonenfarben-Vorlage</string>
+    <string name="zone_color_preset_karoo">Karoo (Standard)</string>
+    <string name="zone_color_preset_zwift">Zwift</string>
+    <string name="zone_color_preset_strava">Strava</string>
+    <string name="zone_color_preset_custom">Benutzerdefiniert</string>
+    <string name="customize_zone_colors">Zonenfarben anpassen</string>
+    <string name="zone_label">Zone %d</string>
+    <string name="zone_colors_power_label">Leistung</string>
+    <string name="zone_colors_hr_label">Herzfrequenz</string>
+    <string name="zone_colors_other_label">Sonstige</string>
+    <string name="zone_colors_strava_hint">Strava nutzt Lila für Leistung, Rot für Herzfrequenz und Orangerot für sonstige Werte. Tippe auf eine Zone zum Anpassen.</string>
+    <string name="zone_colors_tap_hint">Tippe auf eine Zone, um ihre Farbe zu ändern.</string>
+    <string name="zone_colors_reset">Auf Karoo zurücksetzen</string>
 </resources>

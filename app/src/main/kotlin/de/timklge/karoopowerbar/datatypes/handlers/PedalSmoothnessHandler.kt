@@ -22,8 +22,9 @@ import de.timklge.karoopowerbar.CustomProgressBar
 import de.timklge.karoopowerbar.KarooPowerbarExtension
 import de.timklge.karoopowerbar.PowerbarSettings
 import de.timklge.karoopowerbar.R
+import de.timklge.karoopowerbar.ZoneColorCategory
 import de.timklge.karoopowerbar.datatypes.BarHandler
-import de.timklge.karoopowerbar.getZone
+import de.timklge.karoopowerbar.getProgressZoneColor
 import de.timklge.karoopowerbar.remap
 import de.timklge.karoopowerbar.streamDataFlow
 import de.timklge.karoopowerbar.streamSettings
@@ -55,7 +56,7 @@ class PedalSmoothnessHandler : BarHandler {
                 0.0
             )?.coerceIn(0.0, 1.0) ?: 0.0
 
-            powerbar.progressColor = context.getColor(getZone(zoneValue).colorResource)
+            powerbar.progressColor = settings.getProgressZoneColor(zoneValue, ZoneColorCategory.OTHER)
             powerbar.progress = remap(
                 average,
                 minSmoothness.toDouble(),
@@ -72,7 +73,7 @@ class PedalSmoothnessHandler : BarHandler {
             val left: Double?,
             val right: Double?,
             val power: Double?,
-            val settings: PowerbarSettings?
+            val settings: PowerbarSettings
         )
 
         val pedalSmoothnessFlow = karooSystem.streamDataFlow(DataType.Type.PEDAL_SMOOTHNESS)
@@ -91,9 +92,9 @@ class PedalSmoothnessHandler : BarHandler {
 
             powerbars.forEach { powerbar ->
                 if (average != null) {
-                    val minSmoothness = streamData.settings?.minPedalSmoothness
+                    val minSmoothness = streamData.settings.minPedalSmoothness
                         ?: PowerbarSettings.defaultMinPedalSmoothnessPercent
-                    val maxSmoothness = streamData.settings?.maxPedalSmoothness
+                    val maxSmoothness = streamData.settings.maxPedalSmoothness
                         ?: PowerbarSettings.defaultMaxPedalSmoothnessPercent
                     val zoneValue = remap(
                         average,
@@ -104,7 +105,7 @@ class PedalSmoothnessHandler : BarHandler {
                     )
                         ?.coerceIn(0.0, 1.0) ?: 0.0
 
-                    powerbar.progressColor = context.getColor(getZone(zoneValue).colorResource)
+                    powerbar.progressColor = streamData.settings.getProgressZoneColor(zoneValue, ZoneColorCategory.OTHER)
                     powerbar.progress = remap(
                         average,
                         minSmoothness.toDouble(),

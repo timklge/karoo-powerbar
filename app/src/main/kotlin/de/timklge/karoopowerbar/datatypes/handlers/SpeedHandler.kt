@@ -18,13 +18,13 @@ package de.timklge.karoopowerbar.datatypes.handlers
 
 import android.content.Context
 import android.util.Log
-import androidx.annotation.ColorRes
 import de.timklge.karoopowerbar.CustomProgressBar
 import de.timklge.karoopowerbar.KarooPowerbarExtension
 import de.timklge.karoopowerbar.PowerbarSettings
 import de.timklge.karoopowerbar.R
-import de.timklge.karoopowerbar.Zone
+import de.timklge.karoopowerbar.ZoneColorCategory
 import de.timklge.karoopowerbar.datatypes.BarHandler
+import de.timklge.karoopowerbar.getProgressZoneColor
 import de.timklge.karoopowerbar.remap
 import de.timklge.karoopowerbar.streamDataFlow
 import de.timklge.karoopowerbar.streamSettings
@@ -64,11 +64,9 @@ class SpeedHandler(private val smoothed: Boolean) : BarHandler {
                 0.0,
                 1.0
             ) ?: 0.0
-            val zoneColorRes =
-                Zone.entries[(progress * Zone.entries.size).roundToInt().coerceIn(0..<Zone.entries.size)].colorResource
 
             powerbar.progressColor = if (settings.useZoneColors) {
-                context.getColor(zoneColorRes)
+                settings.getProgressZoneColor(progress, ZoneColorCategory.OTHER, roundIndex = true)
             } else {
                 context.getColor(R.color.zone0)
             }
@@ -110,10 +108,9 @@ class SpeedHandler(private val smoothed: Boolean) : BarHandler {
                         0.0,
                         1.0
                     ) ?: 0.0
-                    @ColorRes val zoneColorRes = Zone.entries[(progress * Zone.entries.size).roundToInt().coerceIn(0..<Zone.entries.size)].colorResource
 
                     powerbar.progressColor = if (streamData.settings?.useZoneColors == true) {
-                        context.getColor(zoneColorRes)
+                        streamData.settings.getProgressZoneColor(progress, ZoneColorCategory.OTHER, roundIndex = true)
                     } else {
                         context.getColor(R.color.zone0)
                     }

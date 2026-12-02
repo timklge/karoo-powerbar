@@ -31,6 +31,7 @@ import io.hammerhead.karooext.KarooSystemService
 import io.hammerhead.karooext.models.RideState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.currentCoroutineContext
@@ -42,6 +43,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 class ForegroundService : Service() {
     override fun onBind(intent: Intent?): IBinder {
@@ -55,29 +57,31 @@ class ForegroundService : Service() {
 
     private suspend fun createBars(settings: PowerbarSettings, preview: Boolean) {
         windowsMutex.withLock {
-            currentCoroutineContext().ensureActive()
+            withContext(Dispatchers.Main) {
+                currentCoroutineContext().ensureActive()
 
-            if (settings.bottomBarSource != SelectedSource.NONE || settings.bottomBarLeftSource != SelectedSource.NONE || settings.bottomBarRightSource != SelectedSource.NONE) {
-                Window(this@ForegroundService, VerticalPowerbarLocation.BOTTOM, settings.showLabelOnBars,
-                    settings.barBarSize, settings.barFontSize,
-                    settings.splitBottomBar, settings.stickToEdge, settings.bottomBarSource, settings.bottomBarLeftSource, settings.bottomBarRightSource, preview).apply {
-                    windows.add(this)
-                    open()
+                if (settings.bottomBarSource != SelectedSource.NONE || settings.bottomBarLeftSource != SelectedSource.NONE || settings.bottomBarRightSource != SelectedSource.NONE) {
+                    Window(this@ForegroundService, VerticalPowerbarLocation.BOTTOM, settings.showLabelOnBars,
+                        settings.barBarSize, settings.barFontSize,
+                        settings.splitBottomBar, settings.stickToEdge, settings.bottomBarSource, settings.bottomBarLeftSource, settings.bottomBarRightSource, preview).apply {
+                        windows.add(this)
+                        open()
+                    }
                 }
-            }
 
-            if (settings.topBarSource != SelectedSource.NONE || settings.topBarLeftSource != SelectedSource.NONE || settings.topBarRightSource != SelectedSource.NONE) {
-                Window(this@ForegroundService, VerticalPowerbarLocation.TOP, settings.showLabelOnBars,
-                    settings.barBarSize, settings.barFontSize,
-                    settings.splitTopBar, settings.stickToEdge, settings.topBarSource, settings.topBarLeftSource, settings.topBarRightSource, preview).apply {
-                    windows.add(this)
-                    open()
+                if (settings.topBarSource != SelectedSource.NONE || settings.topBarLeftSource != SelectedSource.NONE || settings.topBarRightSource != SelectedSource.NONE) {
+                    Window(this@ForegroundService, VerticalPowerbarLocation.TOP, settings.showLabelOnBars,
+                        settings.barBarSize, settings.barFontSize,
+                        settings.splitTopBar, settings.stickToEdge, settings.topBarSource, settings.topBarLeftSource, settings.topBarRightSource, preview).apply {
+                        windows.add(this)
+                        open()
+                    }
                 }
             }
         }
     }
 
-    private suspend fun closeWindows() {
+    private suspend fun closeWindows() = withContext(NonCancellable) {
         windowsMutex.withLock {
             windows.forEach { it.close() }
             windows.clear()
@@ -104,50 +108,53 @@ class ForegroundService : Service() {
         }
 
         serviceScope.launch {
-            previewMode.collectLatest { isPreview ->
-                closeWindows()
+            try {
+                previewMode.collectLatest { isPreview ->
+                    closeWindows()
 
-                if (isPreview) {
-                    applicationContext
-                        .streamSettings()
-                        .distinctUntilChanged().collectLatest { settings ->
-                            closeWindows()
-
-                            createBars(settings, true)
-                        }
-                } else {
-                    val rideStateService = KarooSystemService(applicationContext)
-                    try {
-                        rideStateService.connect { connected ->
-                            Log.i(TAG, "Karoo system service connected: $connected")
-                        }
-                        val rideStateFlow = rideStateService.streamRideState()
-
-                        data class StreamState(val settings: PowerbarSettings, val showBars: Boolean)
-
+                    if (isPreview) {
                         applicationContext
                             .streamSettings()
-                            .combine(rideStateFlow) { settings, rideState ->
-                                val showBars = !settings.onlyShowWhileRiding || rideState is RideState.Recording
-                                StreamState(settings, showBars)
-                            }.distinctUntilChanged().collectLatest { (settings, showBars) ->
+                            .distinctUntilChanged().collectLatest { settings ->
                                 closeWindows()
 
-                                if (showBars){
-                                    createBars(settings, false)
-                                }
+                                createBars(settings, true)
                             }
-                    } finally {
-                        rideStateService.disconnect()
+                    } else {
+                        val rideStateService = KarooSystemService(applicationContext)
+                        try {
+                            rideStateService.connect { connected ->
+                                Log.i(TAG, "Karoo system service connected: $connected")
+                            }
+                            val rideStateFlow = rideStateService.streamRideState()
+
+                            data class StreamState(val settings: PowerbarSettings, val showBars: Boolean)
+
+                            applicationContext
+                                .streamSettings()
+                                .combine(rideStateFlow) { settings, rideState ->
+                                    val showBars = !settings.onlyShowWhileRiding || rideState is RideState.Recording
+                                    StreamState(settings, showBars)
+                                }.distinctUntilChanged().collectLatest { (settings, showBars) ->
+                                    closeWindows()
+
+                                    if (showBars){
+                                        createBars(settings, false)
+                                    }
+                                }
+                        } finally {
+                            rideStateService.disconnect()
+                        }
                     }
                 }
+            } finally {
+                closeWindows()
             }
         }
     }
 
     override fun onDestroy() {
         serviceScope.cancel()
-        CoroutineScope(Dispatchers.IO).launch { closeWindows() }
         super.onDestroy()
     }
 
