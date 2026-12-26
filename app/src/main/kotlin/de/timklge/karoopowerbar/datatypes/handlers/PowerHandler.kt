@@ -22,10 +22,11 @@ import de.timklge.karoopowerbar.CustomProgressBar
 import de.timklge.karoopowerbar.KarooPowerbarExtension.Companion.TAG
 import de.timklge.karoopowerbar.PowerbarSettings
 import de.timklge.karoopowerbar.R
+import de.timklge.karoopowerbar.ZoneColorCategory
 import de.timklge.karoopowerbar.datatypes.BarHandler
 import de.timklge.karoopowerbar.datatypes.Fields
 import de.timklge.karoopowerbar.datatypes.PowerStreamSmoothing
-import de.timklge.karoopowerbar.getZone
+import de.timklge.karoopowerbar.getZoneColor
 import de.timklge.karoopowerbar.remap
 import de.timklge.karoopowerbar.streamDataFlow
 import de.timklge.karoopowerbar.streamSettings
@@ -65,7 +66,7 @@ class PowerHandler(private val smoothed: PowerStreamSmoothing) : BarHandler {
             powerbar.maxTarget = null
             powerbar.target = null
             powerbar.progressColor = if (settings.useZoneColors) {
-                context.getColor(getZone(profile.powerZones, value)?.colorResource ?: R.color.zone7)
+                settings.getZoneColor(profile.powerZones, value, ZoneColorCategory.POWER)
             } else {
                 context.getColor(R.color.zone0)
             }
@@ -109,7 +110,7 @@ class PowerHandler(private val smoothed: PowerStreamSmoothing) : BarHandler {
                     powerbar.target = remap(streamData.powerTarget?.values?.get(Fields.FIELD_TARGET_VALUE_ID), minPower.toDouble(), maxPower.toDouble(), 0.0, 1.0)
 
                     powerbar.progressColor = if (streamData.settings?.useZoneColors == true) {
-                        context.getColor(getZone(streamData.userProfile.powerZones, value)?.colorResource ?: R.color.zone7)
+                        streamData.settings.getZoneColor(streamData.userProfile.powerZones, value, ZoneColorCategory.POWER)
                     } else {
                         context.getColor(R.color.zone0)
                     }

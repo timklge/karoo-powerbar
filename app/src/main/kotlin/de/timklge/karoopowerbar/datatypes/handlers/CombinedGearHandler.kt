@@ -22,9 +22,10 @@ import de.timklge.karoopowerbar.CustomProgressBar
 import de.timklge.karoopowerbar.KarooPowerbarExtension.Companion.TAG
 import de.timklge.karoopowerbar.PowerbarSettings
 import de.timklge.karoopowerbar.R
+import de.timklge.karoopowerbar.ZoneColorCategory
 import de.timklge.karoopowerbar.datatypes.BarHandler
 import de.timklge.karoopowerbar.datatypes.Gears
-import de.timklge.karoopowerbar.getZone
+import de.timklge.karoopowerbar.getProgressZoneColor
 import de.timklge.karoopowerbar.remap
 import de.timklge.karoopowerbar.streamDataFlow
 import de.timklge.karoopowerbar.streamSettings
@@ -50,7 +51,7 @@ class CombinedGearHandler : BarHandler {
             val progress = ((frontProgress + rearProgress) / 2.0).coerceIn(0.0, 1.0)
 
             powerbar.progressColor = if (settings.useZoneColors) {
-                context.getColor(getZone(progress).colorResource)
+                settings.getProgressZoneColor(progress, ZoneColorCategory.OTHER)
             } else {
                 context.getColor(R.color.zone0)
             }
@@ -65,7 +66,7 @@ class CombinedGearHandler : BarHandler {
             val frontMax: Int?,
             val rearGear: Int?,
             val rearMax: Int?,
-            val colorize: Boolean
+            val settings: PowerbarSettings
         )
         data class SettingsAndState(
             val settings: PowerbarSettings,
@@ -87,7 +88,7 @@ class CombinedGearHandler : BarHandler {
                 frontMax = frontValues?.get(Gears.FRONT.maxFieldId)?.toInt(),
                 rearGear = rearValues?.get(Gears.REAR.numberFieldId)?.toInt(),
                 rearMax = rearValues?.get(Gears.REAR.maxFieldId)?.toInt(),
-                colorize = settings.useZoneColors
+                settings = settings
             )
         }.distinctUntilChanged().collect { gearState ->
             powerbars.forEach { powerbar ->
@@ -98,8 +99,8 @@ class CombinedGearHandler : BarHandler {
                     val rearProgress = remap(gearState.rearGear.toDouble(), 1.0, rearMax.toDouble(), 1.0, 0.0) ?: 0.0
                     val progress = ((frontProgress + rearProgress) / 2.0).coerceIn(0.0, 1.0)
 
-                    powerbar.progressColor = if (gearState.colorize) {
-                        context.getColor(getZone(progress).colorResource)
+                    powerbar.progressColor = if (gearState.settings.useZoneColors) {
+                        gearState.settings.getProgressZoneColor(progress, ZoneColorCategory.OTHER)
                     } else {
                         context.getColor(R.color.zone0)
                     }

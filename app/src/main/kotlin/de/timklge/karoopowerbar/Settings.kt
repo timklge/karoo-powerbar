@@ -27,11 +27,16 @@ import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import de.timklge.karoopowerbar.datatypes.SelectedSource
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.MapSerializer
@@ -62,6 +67,8 @@ data class PowerbarSettings(
     val onlyShowWhileRiding: Boolean = true,
     val showLabelOnBars: Boolean = true,
     val useZoneColors: Boolean = true,
+    val zoneColorPreset: ZoneColorPreset = ZoneColorPreset.KAROO,
+    val customZoneColors: List<Int> = emptyList(),
     val barSize: CustomProgressBarSize = CustomProgressBarSize.MEDIUM,
     val barFontSize: CustomProgressBarFontSize = CustomProgressBarFontSize.fromSize(barSize),
     val barBarSize: CustomProgressBarBarSize = CustomProgressBarBarSize.fromSize(barSize),
@@ -128,6 +135,20 @@ object SettingsTarget {
 }
 
 private val profileMapSerializer = MapSerializer(String.serializer(), PowerbarSettings.serializer())
+
+private val settingsSaveScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+fun Context.saveSettingsInBackground(profileKey: String?, settings: PowerbarSettings): Job {
+    val context = applicationContext
+
+    return settingsSaveScope.launch {
+        try {
+            context.saveSettings(profileKey, settings)
+        } catch (e: Exception) {
+            Log.e(KarooPowerbarExtension.TAG, "Failed to save settings", e)
+        }
+    }
+}
 
 fun Context.streamStoredSettings(onError: ((Throwable) -> Unit)? = null): Flow<StoredSettings> {
     return dataStore.data.map { prefs ->

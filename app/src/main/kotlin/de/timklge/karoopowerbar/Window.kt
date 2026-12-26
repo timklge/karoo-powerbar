@@ -29,9 +29,9 @@ import android.util.Log
 import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
-import android.view.ViewGroup
 import android.view.WindowInsets
 import android.view.WindowManager
+import androidx.annotation.MainThread
 import de.timklge.karoopowerbar.KarooPowerbarExtension.Companion.TAG
 import de.timklge.karoopowerbar.datatypes.BarHandler
 import de.timklge.karoopowerbar.datatypes.FlightAttendantSuspensionLocation
@@ -55,13 +55,12 @@ import de.timklge.karoopowerbar.datatypes.handlers.RemainingRouteHandler
 import de.timklge.karoopowerbar.datatypes.handlers.RouteProgressHandler
 import de.timklge.karoopowerbar.datatypes.handlers.SpeedHandler
 import io.hammerhead.karooext.KarooSystemService
-import io.hammerhead.karooext.models.DataPoint
-import io.hammerhead.karooext.models.DataType
-import io.hammerhead.karooext.models.StreamState
-import io.hammerhead.karooext.models.UserProfile
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -137,10 +136,14 @@ class Window(
 
     private val karooSystem: KarooSystemService = KarooSystemService(context)
 
-    private var serviceJobs: MutableSet<Job> = mutableSetOf()
+    private val windowJob = SupervisorJob()
+    private val windowScope = CoroutineScope(windowJob + Dispatchers.Main)
+    private var closed = false
 
+    @MainThread
     @SuppressLint("UnspecifiedRegisterReceiverFlag")
-    suspend fun open() {
+    fun open() {
+        check(!closed) { "Cannot reopen a closed window" }
         val filter = IntentFilter("de.timklge.HIDE_POWERBAR")
         if (Build.VERSION.SDK_INT >= 33) {
             context.registerReceiver(hideReceiver, filter, Context.RECEIVER_EXPORTED)
@@ -181,7 +184,7 @@ class Window(
         val selectedSources = powerbars.values.map { it.source }.toSet()
 
         selectedSources.forEach { selectedSource ->
-            serviceJobs.add(CoroutineScope(Dispatchers.IO).launch {
+            windowScope.launch {
                 Log.i(TAG, "Starting ${if (previewMode) "preview" else "stream"} for $selectedSource")
 
                 val handler: BarHandler? = when (selectedSource) {
@@ -220,14 +223,12 @@ class Window(
                 } else {
                     handler?.handle(context, karooSystem, selectedBars)
                 }
-            })
+            }
         }
 
         try {
-            withContext(Dispatchers.Main) {
-                if (rootView.windowToken == null && rootView.parent == null) {
-                    windowManager.addView(rootView, layoutParams)
-                }
+            if (rootView.windowToken == null && rootView.parent == null) {
+                windowManager.addView(rootView, layoutParams)
             }
         } catch (e: Exception) {
             Log.e(TAG, e.toString())
@@ -236,23 +237,31 @@ class Window(
 
     private var currentHideJob: Job? = null
 
-    fun close() {
+    suspend fun close() = withContext(NonCancellable + Dispatchers.Main) {
+        if (closed) return@withContext
+        closed = true
+
+        windowJob.cancelAndJoin()
+        currentHideJob = null
+
         try {
             context.unregisterReceiver(hideReceiver)
-            if (currentHideJob != null){
-                currentHideJob?.cancel()
-                currentHideJob = null
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to unregister window receiver", e)
+        }
+
+        try {
+            if (rootView.parent != null) {
+                windowManager.removeViewImmediate(rootView)
             }
-            serviceJobs.forEach { job ->
-                job.cancel()
-            }
-            serviceJobs.clear()
-            karooSystem.disconnect()
-            (context.getSystemService(WINDOW_SERVICE) as WindowManager).removeView(rootView)
-            rootView.invalidate()
-            (rootView.parent as? ViewGroup)?.removeAllViews()
         } catch (e: Exception) {
             Log.e(TAG, "Failed to dispose window", e)
+        }
+
+        try {
+            karooSystem.disconnect()
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to disconnect window service", e)
         }
     }
 
@@ -270,11 +279,9 @@ class Window(
 
                 if (location == verticalPowerbarLocation) {
                     currentHideJob?.cancel()
-                    currentHideJob = CoroutineScope(Dispatchers.Main).launch {
+                    currentHideJob = windowScope.launch {
                         rootView.visibility = View.INVISIBLE
-                        withContext(Dispatchers.Default) {
-                            delay(duration)
-                        }
+                        delay(duration)
                         rootView.visibility = View.VISIBLE
                         currentHideJob = null
                     }

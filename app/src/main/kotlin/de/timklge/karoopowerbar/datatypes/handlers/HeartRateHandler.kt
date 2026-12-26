@@ -22,10 +22,10 @@ import de.timklge.karoopowerbar.CustomProgressBar
 import de.timklge.karoopowerbar.KarooPowerbarExtension
 import de.timklge.karoopowerbar.PowerbarSettings
 import de.timklge.karoopowerbar.R
-import de.timklge.karoopowerbar.Window
+import de.timklge.karoopowerbar.ZoneColorCategory
 import de.timklge.karoopowerbar.datatypes.BarHandler
 import de.timklge.karoopowerbar.datatypes.Fields
-import de.timklge.karoopowerbar.getZone
+import de.timklge.karoopowerbar.getZoneColor
 import de.timklge.karoopowerbar.remap
 import de.timklge.karoopowerbar.streamDataFlow
 import de.timklge.karoopowerbar.streamSettings
@@ -60,7 +60,7 @@ class HeartRateHandler : BarHandler {
             powerbar.maxTarget = null
             powerbar.target = null
             powerbar.progressColor = if (settings.useZoneColors) {
-                context.getColor(getZone(profile.heartRateZones, value)?.colorResource ?: R.color.zone7)
+                settings.getZoneColor(profile.heartRateZones, value, ZoneColorCategory.HEART_RATE)
             } else {
                 context.getColor(R.color.zone0)
             }
@@ -127,7 +127,7 @@ class HeartRateHandler : BarHandler {
                     )
 
                     powerbar.progressColor = if (streamData.settings?.useZoneColors == true) {
-                        context.getColor(getZone(streamData.userProfile.heartRateZones, value)?.colorResource ?: R.color.zone7)
+                        streamData.settings.getZoneColor(streamData.userProfile.heartRateZones, value, ZoneColorCategory.HEART_RATE)
                     } else {
                         context.getColor(R.color.zone0)
                     }
