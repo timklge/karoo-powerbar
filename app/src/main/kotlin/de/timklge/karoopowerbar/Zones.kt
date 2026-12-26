@@ -211,8 +211,19 @@ object ZoneColors {
     fun displayZoneCount(powerZoneCount: Int, hrZoneCount: Int): Int {
         val displayPowerCount = powerZoneCount.coerceIn(1, MAX_ZONE_COUNT)
         val displayHrCount = hrZoneCount.coerceIn(1, MAX_ZONE_COUNT)
-        return maxOf(DEFAULT_ZONE_COUNT, displayPowerCount, displayHrCount)
-            .coerceIn(1, MAX_ZONE_COUNT)
+        return maxOf(displayPowerCount, displayHrCount)
+    }
+
+    internal fun samplePalette(palette: List<Int>, targetCount: Int): List<Int> {
+        val count = targetCount.coerceAtLeast(1)
+        if (palette.isEmpty()) return emptyList()
+        if (palette.size == count) return palette
+        if (count == 1) return listOf(palette.last())
+        if (palette.size == 1) return List(count) { palette.first() }
+        return List(count) { index ->
+            val fraction = index.toDouble() / (count - 1).toDouble()
+            palette[(fraction * palette.lastIndex).roundToInt().coerceIn(0, palette.lastIndex)]
+        }
     }
 
     fun resolveCustomColors(
@@ -223,8 +234,7 @@ object ZoneColors {
     ): List<Int> {
         val count = zoneCount.coerceIn(1, MAX_ZONE_COUNT)
         return if (sourcePreset == ZoneColorPreset.CUSTOM && customZoneColors.isNotEmpty()) {
-            val fallback = getPresetZonePalette(ZoneColorPreset.KAROO, count)
-            List(count) { i -> customZoneColors.getOrElse(i) { fallback[i] } }
+            samplePalette(customZoneColors, count)
         } else {
             getPresetZonePalette(sourcePreset, count, category)
         }
@@ -296,10 +306,7 @@ fun PowerbarSettings.getZonePalette(
 ): List<Int> {
     val count = zoneCount.coerceAtLeast(1)
     if (zoneColorPreset == ZoneColorPreset.CUSTOM && customZoneColors.isNotEmpty()) {
-        val fallback = ZoneColors.getPresetZonePalette(ZoneColorPreset.KAROO, count, category)
-        return List(count) { index ->
-            customZoneColors.getOrElse(index) { fallback[index] }
-        }
+        return ZoneColors.samplePalette(customZoneColors, count)
     }
     return ZoneColors.getPresetZonePalette(zoneColorPreset, count, category)
 }
