@@ -327,11 +327,8 @@ fun PowerbarSettings.getZoneColor(
         return palette[matchedIndex.coerceIn(0, palette.lastIndex)]
     }
 
-    return if (value < userZones.first().min) {
-        palette.first()
-    } else {
-        palette.last()
-    }
+    val fallbackIndex = userZones.indexOfLast { value >= it.min }.coerceAtLeast(0)
+    return palette[fallbackIndex.coerceIn(0, palette.lastIndex)]
 }
 
 @ColorInt
