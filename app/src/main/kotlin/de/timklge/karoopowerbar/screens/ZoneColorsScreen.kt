@@ -254,76 +254,55 @@ fun ZoneColorsScreen(
 
                     Text(
                         text = stringResource(
-                            if (preset == ZoneColorPreset.STRAVA) R.string.zone_colors_strava_hint
-                            else R.string.zone_colors_tap_hint
+                            when (preset) {
+                                ZoneColorPreset.STRAVA -> R.string.zone_colors_strava_hint
+                                ZoneColorPreset.ZWIFT -> R.string.zone_colors_zwift_hint
+                                else -> R.string.zone_colors_tap_hint
+                            }
                         ),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.secondary,
                     )
                 }
 
-                if (preset == ZoneColorPreset.STRAVA) {
+                if (preset == ZoneColorPreset.STRAVA || preset == ZoneColorPreset.ZWIFT) {
                     val powerPalette = ZoneColors.getPresetZonePalette(
-                        ZoneColorPreset.STRAVA,
+                        preset,
                         displayPowerCount,
                         ZoneColorCategory.POWER
                     )
                     val powerBase = ZoneColors.extendPresetPalette(
                         displayed = powerPalette,
                         targetSize = displayZoneCount,
-                        preset = ZoneColorPreset.STRAVA,
+                        preset = preset,
                         category = ZoneColorCategory.POWER,
                     )
-                    SettingsCard {
-                        Text(
-                            text = stringResource(R.string.zone_colors_power_label),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                        powerPalette.forEachIndexed { index, colorInt ->
-                            ZoneColorRow(
-                                zoneNumber = index + 1,
-                                colorInt = colorInt,
-                                onClick = {
-                                    editingZone = EditingZone(index, colorInt, powerBase)
-                                }
-                            )
-                            if (index < powerPalette.lastIndex) {
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                            }
+                    ZonePaletteCard(
+                        title = stringResource(R.string.zone_colors_power_label),
+                        colors = powerPalette,
+                        onZoneClick = { index, colorInt ->
+                            editingZone = EditingZone(index, colorInt, powerBase)
                         }
-                    }
+                    )
 
                     val hrPalette = ZoneColors.getPresetZonePalette(
-                        ZoneColorPreset.STRAVA,
+                        preset,
                         displayHrCount,
                         ZoneColorCategory.HEART_RATE
                     )
                     val hrBase = ZoneColors.extendPresetPalette(
                         displayed = hrPalette,
                         targetSize = displayZoneCount,
-                        preset = ZoneColorPreset.STRAVA,
+                        preset = preset,
                         category = ZoneColorCategory.HEART_RATE,
                     )
-                    SettingsCard {
-                        Text(
-                            text = stringResource(R.string.zone_colors_hr_label),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                        hrPalette.forEachIndexed { index, colorInt ->
-                            ZoneColorRow(
-                                zoneNumber = index + 1,
-                                colorInt = colorInt,
-                                onClick = {
-                                    editingZone = EditingZone(index, colorInt, hrBase)
-                                }
-                            )
-                            if (index < hrPalette.lastIndex) {
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                            }
+                    ZonePaletteCard(
+                        title = stringResource(R.string.zone_colors_hr_label),
+                        colors = hrPalette,
+                        onZoneClick = { index, colorInt ->
+                            editingZone = EditingZone(index, colorInt, hrBase)
                         }
-                    }
+                    )
                 } else {
                     val displayedColors = ZoneColors.resolveCustomColors(
                         sourcePreset = preset,
@@ -331,20 +310,13 @@ fun ZoneColorsScreen(
                         zoneCount = displayZoneCount,
                         category = ZoneColorCategory.POWER,
                     )
-                    SettingsCard {
-                        displayedColors.forEachIndexed { index, colorInt ->
-                            ZoneColorRow(
-                                zoneNumber = index + 1,
-                                colorInt = colorInt,
-                                onClick = {
-                                    editingZone = EditingZone(index, colorInt, displayedColors)
-                                }
-                            )
-                            if (index < displayedColors.lastIndex) {
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                            }
+                    ZonePaletteCard(
+                        title = null,
+                        colors = displayedColors,
+                        onZoneClick = { index, colorInt ->
+                            editingZone = EditingZone(index, colorInt, displayedColors)
                         }
-                    }
+                    )
                 }
 
                 if (preset == ZoneColorPreset.CUSTOM) {
@@ -384,6 +356,33 @@ fun ZoneColorsScreen(
     }
 
     BackHandler(onBack = onBack)
+}
+
+@Composable
+private fun ZonePaletteCard(
+    title: String?,
+    colors: List<Int>,
+    onZoneClick: (index: Int, colorInt: Int) -> Unit,
+) {
+    SettingsCard {
+        if (title != null) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
+        colors.forEachIndexed { index, colorInt ->
+            ZoneColorRow(
+                zoneNumber = index + 1,
+                colorInt = colorInt,
+                onClick = { onZoneClick(index, colorInt) },
+            )
+            if (index < colors.lastIndex) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+            }
+        }
+    }
 }
 
 @Composable

@@ -146,7 +146,8 @@
     <string name="zone_colors_power_label">Leistung</string>
     <string name="zone_colors_hr_label">Herzfrequenz</string>
     <string name="zone_colors_other_label">Sonstige</string>
-    <string name="zone_colors_strava_hint">Strava nutzt Lila für Leistung, Rot für Herzfrequenz und Orangerot für sonstige Werte. Tippe auf eine Zone zum Anpassen.</string>
+    <string name="zone_colors_strava_hint">Strava nutzt Lila für Leistung, Rot für Herzfrequenz und Orangerot für sonstige Werte. Tippe auf eine Zone, um zu einer gemeinsamen benutzerdefinierten Palette zu wechseln.</string>
+    <string name="zone_colors_zwift_hint">Zwift nutzt eigene Paletten für Leistung und Herzfrequenz. Tippe auf eine Zone, um zu einer gemeinsamen benutzerdefinierten Palette zu wechseln.</string>
     <string name="zone_colors_tap_hint">Tippe auf eine Zone, um ihre Farbe zu ändern.</string>
     <string name="zone_colors_reset">Auf Karoo zurücksetzen</string>
 </resources>

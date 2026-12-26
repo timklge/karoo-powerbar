@@ -146,7 +146,8 @@
     <string name="zone_colors_power_label">Power</string>
     <string name="zone_colors_hr_label">Heart Rate</string>
     <string name="zone_colors_other_label">Other</string>
-    <string name="zone_colors_strava_hint">Strava uses purple for power, red for heart rate, and orange-red for other metrics. Tap any zone to customize.</string>
+    <string name="zone_colors_strava_hint">Strava uses purple for power, red for heart rate, and orange-red for other metrics. Tap any zone to switch to a shared custom palette.</string>
+    <string name="zone_colors_zwift_hint">Zwift uses separate palettes for power and heart rate. Tap any zone to switch to a shared custom palette.</string>
     <string name="zone_colors_tap_hint">Tap any zone to change its color.</string>
     <string name="zone_colors_reset">Reset to Karoo</string>
 </resources>
