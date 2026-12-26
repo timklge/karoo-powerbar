@@ -56,7 +56,11 @@ class PedalSmoothnessHandler : BarHandler {
                 0.0
             )?.coerceIn(0.0, 1.0) ?: 0.0
 
-            powerbar.progressColor = settings.getProgressZoneColor(zoneValue, ZoneColorCategory.OTHER)
+            powerbar.progressColor = if (settings.useZoneColors) {
+                settings.getProgressZoneColor(zoneValue, ZoneColorCategory.OTHER)
+            } else {
+                context.getColor(R.color.zone0)
+            }
             powerbar.progress = remap(
                 average,
                 minSmoothness.toDouble(),
@@ -105,7 +109,11 @@ class PedalSmoothnessHandler : BarHandler {
                     )
                         ?.coerceIn(0.0, 1.0) ?: 0.0
 
-                    powerbar.progressColor = streamData.settings.getProgressZoneColor(zoneValue, ZoneColorCategory.OTHER)
+                    powerbar.progressColor = if (streamData.settings.useZoneColors) {
+                        streamData.settings.getProgressZoneColor(zoneValue, ZoneColorCategory.OTHER)
+                    } else {
+                        context.getColor(R.color.zone0)
+                    }
                     powerbar.progress = remap(
                         average,
                         minSmoothness.toDouble(),
