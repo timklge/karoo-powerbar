@@ -162,7 +162,8 @@ fun ZoneColorPreviewStrip(
                 ColorStripBar(colors)
             }
             ZoneColorPreset.KAROO -> {
-                ColorStripBar(ZoneColors.getPresetZonePalette(preset, displayPowerCount, ZoneColorCategory.POWER))
+                val count = ZoneColors.displayZoneCount(displayPowerCount, displayHrCount)
+                ColorStripBar(ZoneColors.getPresetZonePalette(preset, count, ZoneColorCategory.POWER))
             }
         }
     }
